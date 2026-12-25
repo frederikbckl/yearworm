@@ -5,7 +5,7 @@
 :root{--bg:#12302f;--panel:#1a403e;--line:#2f5b57;--ink:#f6efdc;--dim:#b9d0c7;--hot:#ff7a59;--sun:#ffc94d;--ok:#8fe08a;--s:clamp(132px,min(15vw,25vh),240px)}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:clamp(18px,1.5vw,26px)/1.4 "Avenir Next","Trebuchet MS",system-ui,sans-serif;overflow-x:hidden}
-main{max-width:1760px;margin:0 auto;padding:22px clamp(16px,3vw,56px) 60px}
+main{max-width:1760px;margin:0 auto;padding:22px clamp(16px,3vw,56px) 90px}
 h1{font-size:clamp(40px,6vw,94px);line-height:1;margin:8px 0 6px;letter-spacing:-.03em;font-weight:800}
 h2{font-size:clamp(27px,3.4vw,54px);line-height:1.1;margin:0 0 6px;letter-spacing:-.02em}
 p{margin:6px 0 12px;max-width:62ch}.dim{color:var(--dim)}small{font-size:.85em}
@@ -58,12 +58,13 @@ label{display:block;font-weight:700;margin:14px 0 5px}
 .reveal{font-size:clamp(100px,17vw,300px);font-weight:800;line-height:1;letter-spacing:-.05em;color:var(--sun)}
 .reveal{height:1em;overflow:hidden;flex:none;min-width:2.6em}.stage>.reveal+*{padding-left:8px}
 .fly{position:fixed;z-index:10;margin:0;pointer-events:none}
+#mute{position:fixed;right:16px;bottom:16px;z-index:5;padding:0;width:56px;height:56px}
 .msg{background:#5a2417;border-radius:12px;padding:10px 16px;margin:12px 0}
 code{background:#0c2423;padding:2px 7px;border-radius:6px;font-size:.85em;word-break:break-all}
 @keyframes turn{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:no-preference){.disc{animation:turn 2.4s linear infinite paused}.playing .disc{animation-play-state:running}.gap{transition:width .18s,height .18s}}
 @media(max-width:700px){.stage{display:block}.tray{float:left;margin:0 14px 10px 0}.stage .row{clear:left}.stage .row button{padding:.4em .8em}.stage .play{font-size:1em}.lane{flex-wrap:wrap;gap:0 12px}.lane b{flex:1}.track{order:3;flex-basis:100%}}
-</style></head><body><main id="app"></main>
+</style></head><body><main id="app"></main><button id="mute" aria-label="Mute sound effects" title="Mute sound effects"></button>
 <script>
 const RAW=`#world
 1956|Elvis Presley|Hound Dog
@@ -1265,6 +1266,19 @@ async function toggle(restart){err='';try{
     started=true}catch(e){err=e.message;render()}paintPlay()}
 function paintPlay(){app.classList.toggle('playing',playing);const b=$('#play');if(b)b.textContent=playing?'Pause':started?'Keep playing':'Play the song'}
 
+/* ---------- sound effects ---------- */
+let mute=!!store.get('mute'),ac=null;
+function tone(f,at=0,d=.15,to=f,type='triangle',v=.16){const t=ac.currentTime+at,o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+d);
+  g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}
+const SFX={pop(){tone(320,0,.1,640)},tick(){tone(1100,0,.03,900,'square',.04)},
+  right(){[523,659,784].forEach((f,i)=>tone(f,i*.09,.3));if(!calm())tone(420,1.15,.3,90,'sine',.4)}, // chord, then the gulp
+  wrong(){tone(300,0,.25,260,'sawtooth',.09);tone(240,.25,.9,60,'sawtooth',.09)},steal(){tone(250,.3,1.2,1300,'sine',.2);tone(880,1.6,.2)},
+  win(){[523,523,523,698,880,784,880,1047].forEach((f,i)=>tone(f,[0,.13,.26,.4,.62,.84,.97,1.1][i],i>6?.9:.22))}};
+function sfx(k){if(mute)return;ac??=new AudioContext();ac.resume();SFX[k]()}
+const muteBtn=$('#mute');
+function paintMute(){muteBtn.textContent=mute?'🔇':'🔊';muteBtn.setAttribute('aria-pressed',mute)}
+muteBtn.onclick=()=>{mute=!mute;store.set('mute',mute);paintMute();sfx('pop')};paintMute();
+
 /* ---------- game ---------- */
 const save=()=>store.set('game3',G);
 const sid=s=>flat(s.a)+flat(s.t);
@@ -1288,7 +1302,7 @@ async function loadSong(){const my=++job;stop();track=null;err='';busy='Finding 
 function newTurn(){G.song=null;G.phase='listen';G.slot=null;G.vetos=[];G.vp=null;G.thief=null;G.hint=false;G.named=false;save();loadSong()}
 const need=n=>n*(cfg.goal-1)+10;
 function addPlayer(){const n=draft.trim(),P=cfg.players;if(!n||P.length>9)return;const free=(l,k)=>l.findIndex((_,i)=>!P.some(p=>p[k]===i));
-  P.push({n,c:free(COLORS,'c'),f:Math.max(0,free(FACES,'f'))});draft='';edit=P.length-1;err='';store.set('cfg',cfg)}
+  P.push({n,c:free(COLORS,'c'),f:Math.max(0,free(FACES,'f'))});draft='';edit=P.length-1;err='';store.set('cfg',cfg);sfx('pop')}
 // Says what is missing before setup step n can open, and shows the step that fixes it
 function ready(n){addPlayer();const k=cfg.players.length,bad=(s,t)=>{step=s;err=t;render();return false};err='';if(n>0&&k<2)return bad(0,'Add at least two players.');
   if(n>1&&pool().length<need(k))return bad(1,`${k} players need at least ${need(k)} songs, and you have ${pool().length}. Add a pack or lower the songs to win.`);
@@ -1301,9 +1315,10 @@ function reveal(){G.before=JSON.stringify(G.players);const p=cur(),y=SONGS[G.son
   G.vetos.forEach(v=>G.players[v.i].w--);
   if(G.ok)p.cards.splice(G.slot,0,G.song);
   else{const v=G.vetos.find(v=>fits(v.slot,y));if(v){G.thief=v.i;const c=G.players[v.i].cards;let k=c.findIndex(i=>SONGS[i].y>y);c.splice(k<0?c.length:k,0,G.song)}}
-  G.phase='reveal';spin=!calm();save();render();if(!spin)return;
-  const reel=$('.reel'),g=G;reel.animate([{transform:'none'},{transform:`translateY(${100/reel.children.length-100}%)`}],{duration:2600,easing:'cubic-bezier(.15,.6,.15,1)',fill:'forwards'})
-    .onfinish=()=>{if(!spin||G!==g)return;const from=$('.seg.q').getBoundingClientRect();spin=false;render();outcome(from)}}
+  G.phase='reveal';spin=!calm();save();render();const verdict=()=>sfx(G.ok?'right':G.thief!=null?'steal':'wrong');if(!spin)return verdict();
+  const reel=$('.reel'),g=G;let last=0;(function tick(){if(!spin||!reel.isConnected)return;const n=Math.round(-new DOMMatrix(getComputedStyle(reel).transform).f/reel.firstChild.offsetHeight);if(n!==last){last=n;sfx('tick')}requestAnimationFrame(tick)})();
+  reel.animate([{transform:'none'},{transform:`translateY(${100/reel.children.length-100}%)`}],{duration:2600,easing:'cubic-bezier(.15,.6,.15,1)',fill:'forwards'})
+    .onfinish=()=>{if(!spin||G!==g)return;const from=$('.seg.q').getBoundingClientRect();spin=false;render();verdict();outcome(from)}}
 // After the year lands: the worm eats the song, the thief gets it, or it drops off
 function outcome(from){const at=e=>({left:e.offsetLeft-scrollX,top:e.offsetTop-scrollY,width:e.offsetWidth}); // offsets ignore running animations
   const box=document.createElement('div');box.innerHTML=seg(G.song);const fly=box.firstChild,home=app.querySelector('.seg.good'),top=scrollY;
@@ -1322,7 +1337,7 @@ function outcome(from){const at=e=>({left:e.offsetLeft-scrollX,top:e.offsetTop-s
   behind.forEach((e,i)=>e.animate([{transform:'none'},{transform:'scale(1.15)'},{transform:'none'}],{duration:320,delay:1200+i*130}));
   pop(1250+behind.length*130)}
 const winner=()=>G.players.findIndex(p=>p.cards.length>=G.goal);
-function next(){if(winner()>=0){G.turn=winner();G.phase='win';stop();save();return render()}G.turn=(G.turn+1)%G.players.length;newTurn()}
+function next(){if(winner()>=0){G.turn=winner();G.phase='win';stop();save();sfx('win');return render()}G.turn=(G.turn+1)%G.players.length;newTurn()}
 
 /* ---------- screens ---------- */
 const head=i=>`<span class="head" data-k="h${i}">${face(G.players[i])}</span>`;
@@ -1378,7 +1393,7 @@ function paint(){if(screen==='setup'||!G){app.innerHTML=setup();count();return}
     <div class="row" style="margin-top:14px"><button data-act="named" class="${G.named?'on':''}">${esc(p.n)} named title and artist (+1 worm)</button>${track?'<button id="play" data-act="play"></button>':''}<button class="main play" data-act="next">${winner()>=0?'Finish':'Next player'}</button></div>${worm()}${G.thief!=null?worm(G.thief):''}<button data-act="redo"><small>Wrong version played? Undo and replay this turn</small></button>`;
   app.innerHTML=h+(G.phase==='win'?'':'<p style="margin-top:40px"><button data-act="setup"><small>Back to setup</small></button></p>');paintPlay()}
 app.addEventListener('input',e=>{const d=e.target.dataset;if(e.target.id==='name')draft=e.target.value;if(d.cfg)cfg[d.cfg]=d.cfg==='from'||d.cfg==='goal'?+e.target.value:e.target.value.trim();store.set('cfg',cfg);count()});
-function place(slot){if(G.vp!==null){G.vetos.push({i:G.vp,slot});G.vp=null}else G.slot=slot;save();render()}
+function place(slot){if(G.vp!==null){G.vetos.push({i:G.vp,slot});G.vp=null}else G.slot=slot;sfx('pop');save();render()}
 app.addEventListener('pointerdown',e=>{const t=e.target.closest('.grab');if(!t||e.button||!e.isPrimary)return;
   const r=t.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;let gaps=null,open=null;t.setPointerCapture(e.pointerId);
   t.onpointermove=m=>{if(!gaps){if(Math.hypot(m.clientX-e.clientX,m.clientY-e.clientY)<8)return;
