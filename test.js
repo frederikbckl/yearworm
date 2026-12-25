@@ -26,8 +26,9 @@ async function drag(p,slot){await p.waitForTimeout(400);const to=await mid(p,`.g
 const noLeak=p=>p.evaluate(()=>{const s=SONGS[G.song],stage=document.querySelector('.stage').innerText;
   if(stage.includes(s.t)||stage.includes(s.a)||document.querySelector(`[data-k="s${G.song}"]`)||document.querySelector('main img')||document.title!=='Yearworm')throw Error('leaked '+s.t);
   if(playing&&G.mode==='preview'&&navigator.mediaSession.metadata.title!=='Mystery song')throw Error('leaked to the media controls')});
-async function game(browser,port,mode,o){const p=await open(browser,port,mode,o),seen={};await addAll(p,o.players);await p.click('[data-act=start]');
+async function game(browser,port,mode,o){const p=await open(browser,port,mode,o),seen={};await addAll(p,o.players);await p.click('.main[data-step="1"]');await p.click('.main[data-step="2"]');await p.click('[data-act=start]');
   for(let turn=0;turn<40;turn++){await p.waitForSelector('#play',{timeout:30000});await p.click('#play');await p.waitForFunction(()=>playing);await noLeak(p);
+    assert.equal(await p.evaluate(()=>{const a=document.querySelector('.disc').getAnimations();return a.length?a[0].playState:'none'}),o.calm?'none':'running','record');
     if(turn===2){await p.reload();await p.click('[data-act=resume]');await p.waitForSelector('#play',{timeout:30000});seen.resume=1}
     if(turn===3){await p.click('[data-act=skip]');await p.waitForFunction(()=>track&&!busy,null,{timeout:30000});seen.skip=1}
     const plan=await p.evaluate(()=>{const y=SONGS[G.song].y,n=cur().cards.length,all=[...Array(n+1).keys()];return{right:all.find(i=>fits(i,y)),wrong:all.find(i=>!fits(i,y)),me:G.turn,other:G.players.findIndex((q,i)=>i!==G.turn&&q.w>0),before:G.players.map(q=>q.cards.length)}});
@@ -44,15 +45,20 @@ async function game(browser,port,mode,o){const p=await open(browser,port,mode,o)
     seen[want]=1;if(!o.calm){await p.waitForFunction(()=>!document.querySelector('.fly'),null,{timeout:5000});}
     if(turn===1)await p.click('[data-act=named]');
     const end=await p.evaluate(()=>winner()>=0);await p.click('[data-act=next]');
-    if(end){assert(/wins!/.test(await p.innerText('h1')));assert.equal(p.used.bad,0);if(mode==='spotify')assert(p.used.plays>turn);console.log('ok',o.name,turn+1,'turns',Object.keys(seen).join(' '));return}}
+    if(end){assert(/wins!/.test(await p.innerText('h1')));assert.equal(await p.isVisible('.parade'),!o.calm);assert.equal(await p.isVisible('.confetti'),!o.calm);assert.equal(p.used.bad,0);if(mode==='spotify')assert(p.used.plays>turn);console.log('ok',o.name,turn+1,'turns',Object.keys(seen).join(' '));return}}
   throw Error('no winner')}
 async function setup(browser,port){const p=await open(browser,port,'preview',{name:'setup'});
-  await p.click('[data-act=start]');assert(/at least two/.test(await p.innerText('.msg')));
+  await p.click('.main[data-step="1"]');assert(/at least two/.test(await p.innerText('.msg')));await p.click('.steps [data-step="2"]');assert(await p.$('#name'),'stays on players');
   await addAll(p,['<b>A','  ','B','C','D','E','F','G','H','I','J']);assert.equal(await p.locator('.chip').count(),10);assert.equal(await p.locator('#name').count(),0);
   await p.click('[data-del="9"]');assert.equal(await p.locator('.chip').count(),9);
   await p.click('[data-edit="0"]');await p.click('[data-color="1"]');await p.click('[data-face="3"]');
   assert.deepEqual(await p.evaluate(()=>[cfg.players[0].c,cfg.players[0].f,cfg.players[1].c,new Set(cfg.players.map(q=>q.c)).size]),[1,3,0,9]);
-  await p.reload();assert.equal(await p.locator('.chip').count(),9);
+  await p.click('.main[data-step="1"]');const on=await p.$$eval('[data-pack].on',l=>l.map(b=>b.dataset.pack));for(const k of on)await p.click(`[data-pack="${k}"]`);
+  await p.click('.main[data-step="2"]');assert(/need at least/.test(await p.innerText('.msg')));assert(await p.$('[data-pack]'),'stays on songs');for(const k of on)await p.click(`[data-pack="${k}"]`);
+  await p.click('.main[data-step="2"]');assert(await p.$('[data-act=start]'));
+  const sounds=()=>p.evaluate(()=>{let n=0;const f=SFX.pop;SFX.pop=()=>{n++;f()};sfx('pop');SFX.pop=f;return n});assert.equal(await sounds(),1);await p.click('#mute');assert.equal(await sounds(),0);
+  await p.evaluate(()=>{mute=false;for(const k in SFX)sfx(k);mute=true});
+  await p.reload();assert.equal(await sounds(),0,'mute is remembered');assert.equal(await p.locator('.chip').count(),9);
   await p.evaluate(()=>{localStorage.yw_cfg=JSON.stringify({names:['Old','','Two'],packs:['world'],from:1955,goal:7,mode:'preview',cid:''})});await p.reload();assert.equal(await p.locator('.chip').count(),2,'old saved names');
   const found=await p.evaluate(()=>{const s={a:'Queen',t:'Radio Ga Ga',y:1984},x=(title,date='1984',album='The Works')=>!!pick([{key:'k'+title+date,title,artists:['Queen'],album,date}],s);return[x('Radio Ga Ga'),x('Radio Ga Ga (Remastered 2011)','2011'),x('Radio Ga Ga (Live)'),x('Radio Ga Ga - Remix'),x('Radio Ga Ga','1999'),x('Radio Ga Ga','1984','Live at Wembley')]});
   assert.deepEqual(found,[true,true,false,false,false,false]);assert.equal(p.used.bad,0);console.log('ok setup')}
