@@ -59,10 +59,15 @@ label{display:block;font-weight:700;margin:14px 0 5px}
 .reveal{height:1em;overflow:hidden;flex:none;min-width:2.6em}.stage>.reveal+*{padding-left:8px}
 .fly{position:fixed;z-index:10;margin:0;pointer-events:none}
 #mute{position:fixed;right:16px;bottom:16px;z-index:5;padding:0;width:56px;height:56px}
+.confetti,.parade{display:none}
+.confetti{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:4}.confetti i{position:absolute;top:-30px;width:14px;height:22px;animation:fall linear 2 both}
+.parade{--s:clamp(96px,11vw,170px);overflow:hidden;margin:0 calc(50% - 50vw)}.crawl{width:max-content;animation:crawl 14s linear infinite}.crawl .worm{flex-wrap:nowrap;margin:0;padding:34px 10px}
+.crawl .worm>*{animation:wiggle .9s ease-in-out infinite alternate}.crawl .worm>:nth-child(4n+2){animation-delay:-.3s}.crawl .worm>:nth-child(4n+3){animation-delay:-.6s}.crawl .worm>:nth-child(4n+4){animation-delay:-.9s}
+@keyframes fall{to{transform:translateY(calc(100vh + 60px)) rotate(900deg)}}@keyframes crawl{from{transform:translateX(-100%)}to{transform:translateX(100vw)}}@keyframes wiggle{from{transform:translateY(-14px)}to{transform:translateY(14px)}}
 .msg{background:#5a2417;border-radius:12px;padding:10px 16px;margin:12px 0}
 code{background:#0c2423;padding:2px 7px;border-radius:6px;font-size:.85em;word-break:break-all}
 @keyframes turn{to{transform:rotate(1turn)}}
-@media(prefers-reduced-motion:no-preference){.disc{animation:turn 2.4s linear infinite paused}.playing .disc{animation-play-state:running}.gap{transition:width .18s,height .18s}}
+@media(prefers-reduced-motion:no-preference){.confetti,.parade{display:block}.disc{animation:turn 2.4s linear infinite paused}.playing .disc{animation-play-state:running}.gap{transition:width .18s,height .18s}}
 @media(max-width:700px){.stage{display:block}.tray{float:left;margin:0 14px 10px 0}.stage .row{clear:left}.stage .row button{padding:.4em .8em}.stage .play{font-size:1em}.lane{flex-wrap:wrap;gap:0 12px}.lane b{flex:1}.track{order:3;flex-basis:100%}}
 </style></head><body><main id="app"></main><button id="mute" aria-label="Mute sound effects" title="Mute sound effects"></button>
 <script>
@@ -1380,10 +1385,11 @@ function render(){const old={};if(!calm())for(const e of app.querySelectorAll('[
   paint();
   for(const e of app.querySelectorAll('[data-k]')){const a=old[e.dataset.k];if(!a)continue;const b=e.getBoundingClientRect(),x=a.left-b.left,y=a.top-b.top;
     if(x||y)e.animate([{transform:`translate(${x}px,${y}px)`},{transform:'none'}],{duration:320,easing:'ease-out'})}}
+const finale=()=>`<div class="confetti" aria-hidden="true">${Array.from({length:90},(_,i)=>`<i style="left:${Math.random()*100}%;background:${COLORS[i%10][0]};animation-delay:${(Math.random()*4).toFixed(2)}s;animation-duration:${(3+Math.random()*2).toFixed(2)}s"></i>`).join('')}</div>`;
 const DECADES=[1950,1960,1970,1980,1990,2000,2010,2020];
 function paint(){if(screen==='setup'||!G){app.innerHTML=setup();count();return}
   const p=cur(),s=SONGS[G.song]||{y:0,t:'',a:''};let h=scores()+msg();
-  if(G.phase==='win')h=`<h1>${esc(p.n)} wins!</h1><p>${p.cards.length} songs, ${p.cards.length?SONGS[p.cards[0]].y+' to '+SONGS[p.cards[p.cards.length-1]].y:''}.</p>${worm()}<button class="main play" data-act="setup">Play again</button>`;
+  if(G.phase==='win')h=`${finale()}<h1>${esc(p.n)} wins!</h1><p>${p.cards.length} songs, ${p.cards.length?SONGS[p.cards[0]].y+' to '+SONGS[p.cards[p.cards.length-1]].y:''}.</p><div class="parade" aria-hidden="true"><div class="crawl">${worm().replace(/ data-k="\w*"/g,'')}</div></div>${worm()}<button class="main play" data-act="setup">Play again</button>`;
   else if(G.phase==='listen')h+=`<div class="stage"><div class="tray">${tray()}</div><div><h2>${esc(p.n)}, where does it go?</h2><p class="dim">${busy||(err?'':G.slot===null?'Say title and artist if you know them, then drag the record into the worm or tap a +.':G.vp!==null?`<b style="color:var(--sun)">${esc(G.players[G.vp].n)}, drag your ? or tap the + where it really belongs.</b>`:G.vetos.length?'Anyone else? Each spot can be taken once.':'Others can veto now. Drag the record or tap another + to move it.')}</p>
     <div class="row">${track?`<button class="main play" id="play" data-act="play"></button><button data-act="restart">From the start</button>`:''}${err?'<button data-act="retry">Try again</button>':''}
     <button data-act="skip" ${p.w<1||busy?'disabled':''}>Skip song (1 worm)</button><button data-act="hint" ${G.hint||p.w<2||busy?'disabled':''}>${G.hint?'It is from the '+Math.floor(s.y/10)*10+'s':'Show decade (2 worms)'}</button></div>
