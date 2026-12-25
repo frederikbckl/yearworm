@@ -30,6 +30,7 @@ label{display:block;font-weight:700;margin:14px 0 5px}
 .score{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr));gap:4px 28px;margin-bottom:22px}
 .lane{display:flex;align-items:center;gap:12px;border:3px solid transparent;border-radius:16px;padding:3px 12px}
 .lane.now{border-color:var(--p);background:var(--panel)}.lane b{width:6.5em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.score.many{gap:0 16px;font-size:.82em;margin-bottom:12px}.many .lane{padding:0 10px;gap:8px}
 .track{display:flex;align-items:center;flex:1;min-width:0}
 .track i{flex:0 1 1.1em;aspect-ratio:1;border-radius:50%;background:var(--p);margin-right:-.12em}.track i.o{background:var(--line);scale:.35;margin:0}
 .track svg{width:1.9em;height:1.9em;flex:none}.lane span{white-space:nowrap}
@@ -47,6 +48,7 @@ label{display:block;font-weight:700;margin:14px 0 5px}
 .gap{width:calc(var(--s)*.27);height:calc(var(--s)*.4);min-height:46px;padding:0;margin:0 4px;font-size:1.4em;border-style:dashed;border-color:var(--dim);flex:none}
 .stage{display:flex;gap:28px;align-items:center}.stage>:last-child{flex:1;min-width:0}
 .tray{width:var(--s);height:var(--s);border-radius:42%;border:3px dashed var(--line);flex:none;display:grid;place-items:center}
+.tray:empty{display:none}
 .grab{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}.lifted{position:fixed;z-index:10;cursor:grabbing;box-shadow:0 14px 34px #0008}
 .under{display:none}.drag .under{display:block}.gap.open{width:var(--s);height:var(--s);border-radius:42%;border-color:var(--sun)}
 .reveal{font-size:clamp(100px,17vw,300px);font-weight:800;line-height:1;letter-spacing:-.05em;color:var(--sun)}
@@ -55,7 +57,7 @@ label{display:block;font-weight:700;margin:14px 0 5px}
 .msg{background:#5a2417;border-radius:12px;padding:10px 16px;margin:12px 0}
 code{background:#0c2423;padding:2px 7px;border-radius:6px;font-size:.85em;word-break:break-all}
 @media(prefers-reduced-motion:no-preference){.gap{transition:width .18s,height .18s}}
-@media(max-width:700px){.stage{display:block}.tray{margin-bottom:14px}.tray:empty{display:none}.lane{flex-wrap:wrap;gap:0 12px}.lane b{flex:1}.track{order:3;flex-basis:100%}}
+@media(max-width:700px){.stage{display:block}.tray{float:left;margin:0 14px 10px 0}.stage .row{clear:left}.stage .row button{padding:.4em .8em}.stage .play{font-size:1em}.lane{flex-wrap:wrap;gap:0 12px}.lane b{flex:1}.track{order:3;flex-basis:100%}}
 </style></head><body><main id="app"></main>
 <script>
 const RAW=`#world
@@ -1298,7 +1300,7 @@ function reveal(){G.before=JSON.stringify(G.players);const p=cur(),y=SONGS[G.son
 function outcome(from){const at=e=>({left:e.offsetLeft-scrollX,top:e.offsetTop-scrollY,width:e.offsetWidth}); // offsets ignore running animations
   const box=document.createElement('div');box.innerHTML=seg(G.song);const fly=box.firstChild,home=app.querySelector('.seg.good'),top=scrollY;
   fly.removeAttribute('data-k');fly.classList.add('fly');fly.style.setProperty('--p',COLORS[cur().c][0]);
-  home?.scrollIntoView({block:'nearest'});
+  (home||$('.worm')).scrollIntoView({block:'nearest'});
   const x0=from.left,y0=from.top+top-scrollY;fly.style.left=x0+'px';fly.style.top=y0+'px';app.append(fly);
   const go=(frames,o)=>{fly.animate(frames,{fill:'forwards',...o}).onfinish=()=>fly.remove()};
   const pop=delay=>home.animate([{transform:'scale(0)'},{transform:'scale(1.18)',offset:.6},{transform:'none'}],{duration:450,delay,fill:'backwards',easing:'ease-out'});
@@ -1331,7 +1333,7 @@ function worm(who=G.turn){const p=G.players[who];let h='';
     else if(!spin&&(G.vp!==null||!G.vetos.length))h+=gap(i);
     if(i<cards.length)h+=seg(cards[i])}}
   return`<div class="worm" ${tint(p)}>${h}${head(who)}</div>`}
-const scores=()=>`<div class="score">${(spin?JSON.parse(G.before):G.players).map((p,i)=>`<div class="lane ${i===G.turn?'now':''}" ${tint(p)}><b>${esc(p.n)}</b><div class="track" aria-hidden="true">${'<i></i>'.repeat(p.cards.length)}<span data-k="l${i}">${face(p)}</span>${'<i class="o"></i>'.repeat(Math.max(0,G.goal-p.cards.length))}🏁</div><span>${p.cards.length}/${G.goal} songs, ${p.w} worm${p.w===1?'':'s'}</span></div>`).join('')}</div>`;
+const scores=()=>`<div class="score ${G.players.length>6?'many':''}">${(spin?JSON.parse(G.before):G.players).map((p,i)=>`<div class="lane ${i===G.turn?'now':''}" ${tint(p)}><b>${esc(p.n)}</b><div class="track" aria-hidden="true">${'<i></i>'.repeat(p.cards.length)}<span data-k="l${i}">${face(p)}</span>${'<i class="o"></i>'.repeat(Math.max(0,G.goal-p.cards.length))}🏁</div><span>${p.cards.length}/${G.goal} songs, ${p.w} worm${p.w===1?'':'s'}</span></div>`).join('')}</div>`;
 const msg=()=>err?`<div class="msg" role="alert">${esc(err)}</div>`:'';
 function picker(){const p=cfg.players[edit];if(!p)return cfg.players.length?'<p class="dim">Tap a player to change color and face.</p>':'';
   return`<div class="pick"><b>${esc(p.n)}: color and face</b><div class="row" style="margin:8px 0">${COLORS.map(([c,n],i)=>`<button data-color="${i}" style="--p:${c}" aria-label="${n}" aria-pressed="${p.c===i}"></button>`).join('')}</div><div class="row">${FACES.map(([n],i)=>`<button data-face="${i}" aria-label="${n}" aria-pressed="${p.f===i}">${face({c:p.c,f:i})}</button>`).join('')}</div></div>`}
