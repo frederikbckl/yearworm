@@ -1,10 +1,14 @@
 /* ---------- taps, typing and dragging ---------- */
-app.addEventListener('input', (e) => {
-  const d = e.target.dataset;
-  if (e.target.id === 'name') draft = e.target.value;
-  if (d.cfg) cfg[d.cfg] = d.cfg === 'from' || d.cfg === 'goal' ? +e.target.value : e.target.value.trim();
+document.addEventListener('input', (e) => {
+  const { id, value } = e.target;
+  if (id === 'name') draft = value;
+  if (id === 'cid') cfg.cid = value.trim();
+  if (id === 'from') {
+    cfg.from = YEARS[value];
+    e.target.setAttribute('aria-valuetext', cfg.from);
+    paintPanel();
+  }
   store.set('cfg', cfg);
-  count();
 });
 // Drag the mystery song, or a veto, into the worm
 function place(slot) {
@@ -19,51 +23,54 @@ function place(slot) {
 app.addEventListener('pointerdown', (e) => {
   const t = e.target.closest('.grab');
   if (!t || e.button || !e.isPrimary) return;
-  const r = t.getBoundingClientRect(),
-    dx = e.clientX - r.left,
-    dy = e.clientY - r.top;
-  let gaps = null,
-    open = null;
-  t.setPointerCapture(e.pointerId);
-  t.onpointermove = (m) => {
-    if (!gaps) {
+  e.preventDefault();
+  const { worm } = view,
+    source = t.closest('.token'), // set when it already rests in the worm
+    r = t.getBoundingClientRect();
+  let copy = null,
+    gaps = [];
+  const move = (m) => {
+    if (m.pointerId !== e.pointerId) return;
+    if (!copy) {
       if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 8) return;
-      t.classList.add('lifted');
-      $('.worm').classList.add('drag');
-      // Page positions from before any gap opens, so the target does not jump while segments move
-      gaps = [...app.querySelectorAll('.gap')].map((g) => {
-        const b = g.getBoundingClientRect();
-        return { g, x: b.left + b.width / 2 + scrollX, y: b.top + b.height / 2 + scrollY };
-      });
+      copy = t.cloneNode(true); // the original stays put, so touch keeps sending its moves
+      copy.classList.add('held');
+      copy.style.setProperty('--h', worm.H + 'px');
+      document.body.append(copy);
+      t.style.opacity = 0;
+      if (source) worm.held = +source.dataset.at;
+      gaps = worm.gaps(); // measured before any gap opens, so the target does not jump
     }
-    t.style.left = m.clientX - dx + 'px';
-    t.style.top = m.clientY - dy + 'px';
+    copy.style.left = m.clientX + 'px';
+    copy.style.top = m.clientY + 'px';
     if (m.clientY < 50) scrollBy(0, -14);
     else if (m.clientY > innerHeight - 50) scrollBy(0, 14);
-    const x = m.clientX - dx + r.width / 2 + scrollX,
-      y = m.clientY - dy + r.height / 2 + scrollY;
-    let best = null,
-      d = r.width * 1.1;
-    for (const o of gaps) {
-      const q = Math.hypot(o.x - x, (o.y - y) * 1.5);
-      if (q < d) {
-        d = q;
-        best = o.g;
+    Worms.look({ x: m.clientX, y: m.clientY });
+    let near = Math.max(140, r.width * 1.3);
+    worm.hover = null;
+    for (const g of gaps) {
+      const d = Math.hypot(g.x - m.clientX - scrollX, (g.y - m.clientY - scrollY) * 1.5);
+      if (d < near) {
+        near = d;
+        worm.hover = g.slot;
       }
     }
-    if (best !== open) {
-      open?.classList.remove('open');
-      best?.classList.add('open');
-      open = best;
-    }
   };
-  t.onpointerup = () => {
-    if (open) place(+open.dataset.slot);
-    else if (gaps) render();
+  const end = (u) => {
+    if (u.pointerId !== e.pointerId) return;
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', end);
+    removeEventListener('pointercancel', end);
+    if (!copy) return;
+    const slot = u.type === 'pointerup' ? worm.hover : null;
+    copy.remove();
+    t.style.opacity = '';
+    worm.hover = worm.held = null;
+    if (slot !== null && view?.worm === worm && G.phase === 'listen') place(slot);
   };
-  t.onpointercancel = () => {
-    if (gaps) render();
-  };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', end);
+  addEventListener('pointercancel', end);
 });
 app.addEventListener('submit', (e) => {
   e.preventDefault();
@@ -71,53 +78,50 @@ app.addEventListener('submit', (e) => {
   render();
   $('#name')?.focus();
 });
-app.addEventListener('click', (e) => {
+document.addEventListener('click', (e) => {
+  if (e.target === sheet) return sheet.close(); // a tap beside the panel
   const b = e.target.closest('button');
   if (!b) return;
   const d = b.dataset;
-  if (d.step) {
-    if (ready(+d.step)) {
-      step = +d.step;
-      render();
-      scrollTo(0, 0);
-    }
-    return;
+  const keep = () => store.set('cfg', cfg);
+  if (d.panel) return openPanel(d.panel);
+  if (d.look) {
+    edit = +d.look;
+    return openPanel('look');
+  }
+  if (d.pack) {
+    cfg.packs = cfg.packs.includes(d.pack) ? cfg.packs.filter((k) => k !== d.pack) : [...cfg.packs, d.pack];
+    keep();
+    return paintPanel();
+  }
+  if (d.goal) {
+    cfg.goal = +d.goal;
+    keep();
+    return paintPanel();
   }
   if (d.mode) {
     cfg.mode = d.mode;
     err = '';
-    store.set('cfg', cfg);
-    return render();
+    keep();
+    return openPanel('mode');
   }
-  if (d.edit) {
-    edit = edit === +d.edit ? null : +d.edit;
-    return render();
+  if (d.color || d.eyes || d.xtra) {
+    const p = cfg.players[edit];
+    if (d.color) {
+      const o = cfg.players.find((q) => q.c === +d.color);
+      if (o) o.c = p.c; // a taken color is swapped
+      p.c = +d.color;
+    }
+    if (d.eyes) p.e = +d.eyes;
+    if (d.xtra) p.x = +d.xtra;
+    keep();
+    render();
+    return openPanel('look');
   }
   if (d.del) {
     cfg.players.splice(d.del, 1);
-    edit = null;
-    store.set('cfg', cfg);
-    render();
-    return $('#name').focus();
-  }
-  if (d.color) {
-    const p = cfg.players[edit],
-      o = cfg.players.find((q) => q.c === +d.color);
-    if (o) o.c = p.c;
-    p.c = +d.color;
-    store.set('cfg', cfg);
-    return render();
-  } // a taken color is swapped
-  if (d.face) {
-    cfg.players[edit].f = +d.face;
-    store.set('cfg', cfg);
-    return render();
-  }
-  if (d.pack) {
-    cfg.packs = cfg.packs.includes(d.pack) ? cfg.packs.filter((k) => k !== d.pack) : [...cfg.packs, d.pack];
-    err = '';
-    store.set('cfg', cfg);
-    return render();
+    keep();
+    return sheet.close();
   }
   if (d.slot) return place(+d.slot);
   if (d.veto) {
@@ -128,13 +132,9 @@ app.addEventListener('click', (e) => {
     return render();
   }
   ({
-    start() {
-      if (cfg.mode === 'spotify' && (!hosted() || !store.get('tok') || store.get('tok').cid !== cfg.cid)) {
-        err = 'Log in to Spotify first, or choose previews.';
-        return render();
-      }
-      err = '';
-      start();
+    start,
+    done() {
+      sheet.close();
     },
     resume() {
       screen = 'game';
@@ -158,7 +158,7 @@ app.addEventListener('click', (e) => {
     login() {
       if (!cfg.cid) {
         err = 'Paste the Client ID first.';
-        return render();
+        return openPanel('mode');
       }
       login();
     },
@@ -196,7 +196,6 @@ app.addEventListener('click', (e) => {
   const q = new URLSearchParams(location.search);
   if (q.get('code') || q.get('error')) {
     const k = store.get('pkce');
-    step = 2;
     history.replaceState(null, '', location.pathname);
     try {
       if (q.get('error')) throw Error('Spotify login was cancelled.');
@@ -210,6 +209,8 @@ app.addEventListener('click', (e) => {
     } catch (e) {
       err = e.message;
     }
+    render();
+    return openPanel('mode');
   }
   render();
 })();

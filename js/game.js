@@ -14,7 +14,7 @@ function draw() {
     store.set('seen', []);
     G.deck = deck();
   }
-  if (!G.deck.length) throw Error('No songs left. Add a pack in the setup.');
+  if (!G.deck.length) throw Error('No songs left. Add records in the menu.');
   return G.deck.pop();
 }
 const note = (k, v) => store.set(k, [...new Set([...(store.get(k) || []), v])]);
@@ -97,35 +97,27 @@ function addPlayer() {
   const n = draft.trim(),
     P = cfg.players;
   if (!n || P.length > 9) return;
-  const free = (l, k) => l.findIndex((_, i) => !P.some((p) => p[k] === i));
-  P.push({ n, c: free(COLORS, 'c'), f: Math.max(0, free(FACES, 'f')) });
+  P.push({ n, c: COLORS.findIndex((_, i) => !P.some((p) => p.c === i)), ...looks(P.length) });
   draft = '';
-  edit = P.length - 1;
   err = '';
   store.set('cfg', cfg);
   sfx('pop');
 }
-// Says what is missing before setup step n can open, and shows the step that fixes it
-function ready(n) {
-  addPlayer();
+// What keeps the game from starting, or an empty string
+function missing() {
   const k = cfg.players.length,
-    bad = (s, t) => {
-      step = s;
-      err = t;
-      render();
-      return false;
-    };
-  err = '';
-  if (n > 0 && k < 2) return bad(0, 'Add at least two players.');
-  if (n > 1 && pool().length < need(k))
-    return bad(
-      1,
-      `${k} players need at least ${need(k)} songs, and you have ${pool().length}. Add a pack or lower the songs to win.`,
-    );
-  return true;
+    n = pool().length;
+  if (k < 2) return 'Add at least two players.';
+  if (n < need(k))
+    return `${k} players need at least ${need(k)} songs, and you have ${n}. Add records or choose a shorter worm.`;
+  if (cfg.mode === 'spotify' && (!hosted() || store.get('tok')?.cid !== cfg.cid))
+    return 'Log in to Spotify first, or choose previews.';
+  return '';
 }
 function start() {
-  if (!ready(3)) return;
+  addPlayer();
+  err = missing();
+  if (err) return render();
   screen = 'game';
   ahead = null;
   G = null;

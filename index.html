@@ -4,19 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Yearworm</title>
+<link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main id="app"></main>
+<dialog id="sheet"></dialog>
 <button id="mute" aria-label="Mute sound effects" title="Mute sound effects"></button>
 <!-- Plain scripts share one scope and also work from file://. The order matters; input.js starts the game. -->
 <script src="js/songs.js"></script>
+<script src="js/worm.js"></script>
 <script src="js/state.js"></script>
 <script src="js/recordings.js"></script>
 <script src="js/spotify.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/game.js"></script>
-<script src="js/screens.js"></script>
+<script src="js/menu.js"></script>
+<script src="js/turn.js"></script>
 <script src="js/animations.js"></script>
 <script src="js/input.js"></script>
 </body>

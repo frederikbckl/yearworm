@@ -49,6 +49,7 @@ function paintPlay() {
   app.classList.toggle('playing', playing);
   const b = $('#play');
   if (b) b.textContent = playing ? 'Pause' : started ? 'Keep playing' : 'Play the song';
+  moods();
 }
 
 /* ---------- sound effects ---------- */

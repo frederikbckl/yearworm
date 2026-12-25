@@ -96,19 +96,24 @@ const addAll = async (p, names) => {
     await p.press('#name', 'Enter');
   }
 };
+// The worm never holds still, so real mouse clicks on its current position instead of waiting for it
 const mid = async (p, s) => {
   const l = p.locator(s).first();
-  await l.scrollIntoViewIfNeeded();
+  await l.evaluate((e) => e.scrollIntoView({ block: 'center' }));
   const b = await l.boundingBox();
   return [b.x + b.width / 2, b.y + b.height / 2];
 };
+const tap = async (p, s) => p.mouse.click(...(await mid(p, s)));
 async function drag(p, slot) {
-  await p.waitForTimeout(400);
-  const to = await mid(p, `.gap[data-slot="${slot}"]`),
-    from = await mid(p, '.grab');
-  await p.mouse.move(...from);
+  await p.waitForTimeout(300);
+  const [x, y] = await mid(p, '.grab');
+  await p.mouse.move(x, y);
   await p.mouse.down();
-  await p.mouse.move(...(await mid(p, `.gap[data-slot="${slot}"]`).catch(() => to)), { steps: 6 });
+  await p.mouse.move(x + 20, y + 20);
+  await p.waitForTimeout(300);
+  const b = await p.locator(`.gap[data-slot="${slot}"]`).boundingBox();
+  await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 6 });
+  await p.waitForTimeout(50);
   await p.mouse.up();
 }
 const noLeak = (p) =>
@@ -118,7 +123,7 @@ const noLeak = (p) =>
     if (
       stage.includes(s.t) ||
       stage.includes(s.a) ||
-      document.querySelector(`[data-k="s${G.song}"]`) ||
+      document.querySelector(`[data-song="${G.song}"]`) ||
       document.querySelector('main img') ||
       document.title !== 'Yearworm'
     )
@@ -130,8 +135,12 @@ async function game(browser, port, mode, o) {
   const p = await open(browser, port, mode, o),
     seen = {};
   await addAll(p, o.players);
-  await p.click('.main[data-step="1"]');
-  await p.click('.main[data-step="2"]');
+  if (!o.calm) {
+    // the animations take their time, so play these to 5 songs
+    await p.click('[data-panel=goal]');
+    await p.click('[data-goal="5"]');
+    await p.click('[data-act=done]');
+  }
   await p.click('[data-act=start]');
   for (let turn = 0; turn < 40; turn++) {
     await p.waitForSelector('#play', { timeout: 30000 });
@@ -140,7 +149,7 @@ async function game(browser, port, mode, o) {
     await noLeak(p);
     assert.equal(
       await p.evaluate(() => {
-        const a = document.querySelector('.disc').getAnimations();
+        const a = document.querySelector('.disc i').getAnimations();
         return a.length ? a[0].playState : 'none';
       }),
       o.calm ? 'none' : 'running',
@@ -178,13 +187,13 @@ async function game(browser, port, mode, o) {
               ? 'wrong'
               : 'right',
       slot = want === 'right' ? plan.right : plan.wrong;
-    if (turn % 2 || o.tap) await p.click(`.gap[data-slot="${slot}"]`);
+    if (turn % 2 || o.tap) await tap(p, `.gap[data-slot="${slot}"]`);
     else await drag(p, slot);
     assert.equal(await p.evaluate(() => G.slot), slot, 'placed');
     await noLeak(p);
     if (want === 'steal') {
       await p.click(`[data-veto="${plan.other}"]`);
-      if (o.tap) await p.click(`.gap[data-slot="${plan.right}"]`);
+      if (o.tap) await tap(p, `.gap[data-slot="${plan.right}"]`);
       else await drag(p, plan.right);
       assert.equal(await p.evaluate(() => G.vetos.length), 1, 'veto placed');
     }
@@ -209,9 +218,15 @@ async function game(browser, port, mode, o) {
       'worms stay in order',
     );
     seen[want] = 1;
-    if (!o.calm) {
-      await p.waitForFunction(() => !document.querySelector('.fly'), null, { timeout: 5000 });
-    }
+    if (!o.calm)
+      await p.waitForFunction(() => !view.act && !document.querySelector('.fly'), null, { timeout: 9000 });
+    const shown = await p.evaluate(() => [
+      [...document.querySelectorAll('.long-worm')].map((w) =>
+        [...w.querySelectorAll('.patch')].map((e) => +e.dataset.song).sort(),
+      ),
+      [cur(), G.players[G.thief]].filter(Boolean).map((q) => [...q.cards].sort()),
+    ]);
+    assert.deepEqual(shown[0], shown[1], 'the worms show the right songs');
     if (turn === 1) await p.click('[data-act=named]');
     const end = await p.evaluate(() => winner() >= 0);
     await p.click('[data-act=next]');
@@ -229,36 +244,55 @@ async function game(browser, port, mode, o) {
 }
 async function setup(browser, port) {
   const p = await open(browser, port, 'preview', { name: 'setup' });
-  await p.click('.main[data-step="1"]');
-  assert(/at least two/.test(await p.innerText('.msg')));
-  await p.click('.steps [data-step="2"]');
-  assert(await p.$('#name'), 'stays on players');
+  await p.click('[data-act=start]');
+  assert(/at least two/.test(await p.innerText('.ground .msg')));
   await addAll(p, ['<b>A', '  ', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J']);
-  assert.equal(await p.locator('.chip').count(), 10);
-  assert.equal(await p.locator('#name').count(), 0);
+  assert.equal(await p.locator('.popper').count(), 10);
+  assert(await p.isDisabled('#name'));
+  await tap(p, '[data-look="9"]');
   await p.click('[data-del="9"]');
-  assert.equal(await p.locator('.chip').count(), 9);
-  await p.click('[data-edit="0"]');
+  assert.equal(await p.locator('.popper').count(), 9);
+  assert(await p.isEnabled('#name'));
+  await tap(p, '[data-look="0"]');
   await p.click('[data-color="1"]');
-  await p.click('[data-face="3"]');
+  await p.click('[data-eyes="3"]');
+  await p.click('[data-xtra="4"]');
+  await p.click('[data-act=done]');
   assert.deepEqual(
-    await p.evaluate(() => [
-      cfg.players[0].c,
-      cfg.players[0].f,
-      cfg.players[1].c,
-      new Set(cfg.players.map((q) => q.c)).size,
-    ]),
-    [1, 3, 0, 9],
+    await p.evaluate(() => {
+      const [a, b] = cfg.players;
+      return [a.c, a.e, a.x, b.c, new Set(cfg.players.map((q) => q.c)).size];
+    }),
+    [1, 3, 4, 0, 9],
   );
-  await p.click('.main[data-step="1"]');
-  const on = await p.$$eval('[data-pack].on', (l) => l.map((b) => b.dataset.pack));
-  for (const k of on) await p.click(`[data-pack="${k}"]`);
-  await p.click('.main[data-step="2"]');
-  assert(/need at least/.test(await p.innerText('.msg')));
-  assert(await p.$('[data-pack]'), 'stays on songs');
-  for (const k of on) await p.click(`[data-pack="${k}"]`);
-  await p.click('.main[data-step="2"]');
-  assert(await p.$('[data-act=start]'));
+  const packs = async (l) => {
+    await p.click('[data-panel=packs]');
+    for (const k of l) await p.click(`[data-pack="${k}"]`);
+    await p.click('[data-act=done]');
+  };
+  const on = await p.evaluate(() => [...cfg.packs]);
+  await packs(on);
+  assert(/no songs yet/.test(await p.innerText('.plan')));
+  await p.click('[data-act=start]');
+  assert(/need at least/.test(await p.innerText('.ground .msg')));
+  await packs(on);
+  await p.click('[data-panel=from]');
+  await p.press('#from', 'ArrowRight');
+  assert.equal(await p.innerText('.bigyear'), '1970');
+  await p.keyboard.press('Escape');
+  await p.click('[data-panel=goal]');
+  await p.click('[data-goal="10"]');
+  await p.click('[data-act=done]');
+  assert(/from 1970 on, first to 10 songs/.test(await p.innerText('.plan')));
+  await p.click('[data-panel=mode]');
+  await p.click('[data-mode=spotify]');
+  await p.fill('#cid', 'other');
+  await p.click('[data-act=done]');
+  await p.click('[data-act=start]');
+  assert(/Log in to Spotify/.test(await p.innerText('.ground .msg')));
+  await p.click('[data-panel=mode]');
+  await p.click('[data-mode=preview]');
+  await p.click('[data-act=done]');
   const sounds = () =>
     p.evaluate(() => {
       let n = 0;
@@ -281,7 +315,7 @@ async function setup(browser, port) {
   });
   await p.reload();
   assert.equal(await sounds(), 0, 'mute is remembered');
-  assert.equal(await p.locator('.chip').count(), 9);
+  assert.equal(await p.locator('.popper').count(), 9);
   await p.evaluate(() => {
     localStorage.yw_cfg = JSON.stringify({
       names: ['Old', '', 'Two'],
@@ -293,7 +327,10 @@ async function setup(browser, port) {
     });
   });
   await p.reload();
-  assert.equal(await p.locator('.chip').count(), 2, 'old saved names');
+  assert.equal(await p.locator('.popper').count(), 2, 'old saved names');
+  await p.evaluate(() => (localStorage.yw_cfg = JSON.stringify({ players: [{ n: 'A', c: 2, f: 3 }] })));
+  await p.reload();
+  assert.deepEqual(await p.evaluate(() => cfg.players[0]), { c: 2, e: 2, x: 1, n: 'A' }, 'old saved faces');
   const found = await p.evaluate(() => {
     const s = { a: 'Queen', t: 'Radio Ga Ga', y: 1984 },
       x = (title, date = '1984', album = 'The Works') =>
@@ -326,37 +363,37 @@ async function setup(browser, port) {
     browser = await chromium.launch({ channel: 'chrome' });
   const calm = { reducedMotion: 'reduce' },
     phone = { viewport: { width: 390, height: 844 } };
-  const jobs = [
-    setup(browser, port),
-    game(browser, port, 'preview', { name: 'preview', players: ['Anna', 'Ben'] }),
-    game(browser, port, 'spotify', { name: 'spotify', players: ['Anna', 'Ben'] }),
-    game(browser, port, 'preview', {
+  // Run only some of them by name: node test.js "spotify"
+  const play = (mode, opt) => [opt.name, () => game(browser, port, mode, opt)];
+  const all = [
+    ['setup', () => setup(browser, port)],
+    play('preview', { name: 'preview', players: ['Anna', 'Ben'] }),
+    play('spotify', { name: 'spotify', players: ['Anna', 'Ben'] }),
+    play('preview', {
       name: 'preview, reduced motion, phone',
       calm: true,
       tap: true,
       ctx: { ...calm, ...phone },
       players: ['Anna', 'Ben', 'Cem'],
     }),
-    game(browser, port, 'spotify', {
+    play('spotify', {
       name: 'spotify, reduced motion',
       calm: true,
       ctx: calm,
       players: ['Anna', 'Ben', 'Cem'],
     }),
+    play('preview', { name: 'live previews', live: true, calm: true, ctx: calm, players: ['Anna', 'Ben'] }),
   ];
-  if (process.argv.includes('--live'))
-    jobs.push(
-      game(browser, port, 'preview', {
-        name: 'live previews',
-        live: true,
-        calm: true,
-        ctx: calm,
-        players: ['Anna', 'Ben'],
-      }),
-    );
+  const only = process.argv.slice(2).filter((a) => a !== '--live');
+  const jobs = all
+    .filter(([name]) =>
+      only.length ? only.includes(name) : name !== 'live previews' || process.argv.includes('--live'),
+    )
+    .map(([, run]) => run());
+  assert(jobs.length, 'no test has that name');
   const bad = (await Promise.allSettled(jobs)).filter((x) => x.status === 'rejected');
   bad.forEach((x) => console.log('FAIL', x.reason.stack.slice(0, 900)));
   await browser.close();
   srv.close();
-  process.exitCode = bad.length ? 1 : 0;
+  process.exit(bad.length ? 1 : 0); // open connections would keep it alive
 })();
