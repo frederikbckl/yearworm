@@ -41,6 +41,9 @@ label{display:block;font-weight:700;margin:14px 0 5px}
 .seg span{font-size:calc(var(--s)*.1);line-height:1.1;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;hyphens:auto;overflow-wrap:anywhere;flex:none}
 .seg .t{font-size:calc(var(--s)*.12);font-weight:700;-webkit-line-clamp:3}
 .seg.q,.seg.v{background:var(--ink)}.seg.q b,.seg.v b{font-size:calc(var(--s)*.45);line-height:1}.seg.v{background:var(--p)}.seg.v b{font-size:calc(var(--s)*.35)}.seg.v .t{-webkit-line-clamp:1}
+.seg.q{border-radius:50%;padding:0;background:#0b0b0d}
+.disc{flex:1;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#fff0 0 8%,#ffffff38 13%,#fff0 18% 58%,#ffffff38 63%,#fff0 68%),repeating-radial-gradient(#17171b 0 3px,#2b2b31 4px 5px)}
+.seg.q b{width:50%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:var(--p);font-size:calc(var(--s)*.32)}
 .seg.good{box-shadow:0 0 0 7px var(--ok)}
 .head{width:calc(var(--s)*.78);height:calc(var(--s)*.78);margin-left:-8px;flex:none}.head svg{width:100%;height:100%;display:block}
 .gulp{opacity:0}.eat .gulp{opacity:1}.eat .mouth{opacity:0}
@@ -56,7 +59,8 @@ label{display:block;font-weight:700;margin:14px 0 5px}
 .fly{position:fixed;z-index:10;margin:0;pointer-events:none}
 .msg{background:#5a2417;border-radius:12px;padding:10px 16px;margin:12px 0}
 code{background:#0c2423;padding:2px 7px;border-radius:6px;font-size:.85em;word-break:break-all}
-@media(prefers-reduced-motion:no-preference){.gap{transition:width .18s,height .18s}}
+@keyframes turn{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:no-preference){.disc{animation:turn 2.4s linear infinite paused}.playing .disc{animation-play-state:running}.gap{transition:width .18s,height .18s}}
 @media(max-width:700px){.stage{display:block}.tray{float:left;margin:0 14px 10px 0}.stage .row{clear:left}.stage .row button{padding:.4em .8em}.stage .play{font-size:1em}.lane{flex-wrap:wrap;gap:0 12px}.lane b{flex:1}.track{order:3;flex-basis:100%}}
 </style></head><body><main id="app"></main>
 <script>
@@ -1258,7 +1262,7 @@ async function toggle(restart){err='';try{
     if(G.mode==='preview'){if(playing&&!restart){audio.pause();playing=false}else{if(restart||!started)audio.currentTime=0;await audio.play();playing=true;mask()}}
     else{player.activateElement();if(!started||restart){await api('PUT','/me/player/play?device_id='+device,{uris:[track.uri],position_ms:0});playing=true}else{await player.togglePlay();playing=!playing}}
     started=true}catch(e){err=e.message;render()}paintPlay()}
-function paintPlay(){const b=$('#play');if(b)b.textContent=playing?'Pause':started?'Keep playing':'Play the song'}
+function paintPlay(){app.classList.toggle('playing',playing);const b=$('#play');if(b)b.textContent=playing?'Pause':started?'Keep playing':'Play the song'}
 
 /* ---------- game ---------- */
 const save=()=>store.set('game3',G);
@@ -1322,7 +1326,7 @@ const head=i=>`<span class="head" data-k="h${i}">${face(G.players[i])}</span>`;
 const seg=(id,c='')=>{const s=SONGS[id];return`<div class="seg ${c}" data-k="s${id}" style="--c:${color(s.y)}"><b>${s.y}</b><span class="t" lang="${s.p==='de'?'de':'en'}">${esc(s.t.replace(/\(.*?\)/g,' ').trim()||s.t)}</span><span>${esc(s.a)}</span></div>`};
 const gap=(i,c='')=>`<button class="gap ${c}" data-slot="${i}" aria-label="Place at position ${i+1}">+</button>`;
 const movable=()=>G.phase==='listen'&&G.vp===null&&!G.vetos.length;
-const mystery=()=>`<div class="seg q ${movable()?'grab':''}" data-k="q" ${tint(cur())}><b>?</b></div>`;
+const mystery=()=>`<div class="seg q ${movable()?'grab':''}" data-k="q" ${tint(cur())}><div class="disc" style="animation-delay:-${performance.now()%2400|0}ms"><b>?</b></div></div>`; // the delay keeps the record turning smoothly across renders
 const tray=()=>G.vp!==null?`<div class="seg v grab" ${tint(G.players[G.vp])}><b>?</b><span class="t">${esc(G.players[G.vp].n)}</span></div>`:G.slot===null?mystery():'';
 function worm(who=G.turn){const p=G.players[who];let h='';
   if(G.phase==='win'||(G.phase==='reveal'&&!spin))h=p.cards.map(i=>seg(i,i===G.song&&G.phase==='reveal'?'good':'')).join('');
@@ -1361,7 +1365,7 @@ const DECADES=[1950,1960,1970,1980,1990,2000,2010,2020];
 function paint(){if(screen==='setup'||!G){app.innerHTML=setup();count();return}
   const p=cur(),s=SONGS[G.song]||{y:0,t:'',a:''};let h=scores()+msg();
   if(G.phase==='win')h=`<h1>${esc(p.n)} wins!</h1><p>${p.cards.length} songs, ${p.cards.length?SONGS[p.cards[0]].y+' to '+SONGS[p.cards[p.cards.length-1]].y:''}.</p>${worm()}<button class="main play" data-act="setup">Play again</button>`;
-  else if(G.phase==='listen')h+=`<div class="stage"><div class="tray">${tray()}</div><div><h2>${esc(p.n)}, where does it go?</h2><p class="dim">${busy||(err?'':G.slot===null?'Say title and artist if you know them, then drag the ? into the worm or tap a +.':G.vp!==null?`<b style="color:var(--sun)">${esc(G.players[G.vp].n)}, drag your ? or tap the + where it really belongs.</b>`:G.vetos.length?'Anyone else? Each spot can be taken once.':'Others can veto now. Drag the ? or tap another + to move it.')}</p>
+  else if(G.phase==='listen')h+=`<div class="stage"><div class="tray">${tray()}</div><div><h2>${esc(p.n)}, where does it go?</h2><p class="dim">${busy||(err?'':G.slot===null?'Say title and artist if you know them, then drag the record into the worm or tap a +.':G.vp!==null?`<b style="color:var(--sun)">${esc(G.players[G.vp].n)}, drag your ? or tap the + where it really belongs.</b>`:G.vetos.length?'Anyone else? Each spot can be taken once.':'Others can veto now. Drag the record or tap another + to move it.')}</p>
     <div class="row">${track?`<button class="main play" id="play" data-act="play"></button><button data-act="restart">From the start</button>`:''}${err?'<button data-act="retry">Try again</button>':''}
     <button data-act="skip" ${p.w<1||busy?'disabled':''}>Skip song (1 worm)</button><button data-act="hint" ${G.hint||p.w<2||busy?'disabled':''}>${G.hint?'It is from the '+Math.floor(s.y/10)*10+'s':'Show decade (2 worms)'}</button></div>
     ${G.slot!==null?`<div class="row" style="margin-top:12px"><button class="main play" data-act="reveal" ${G.vp!==null?'disabled':''}>Reveal</button><span class="dim">Who vetoes? (1 worm)</span>${G.players.map((q,i)=>i===G.turn?'':`<button data-veto="${i}" class="${G.vp===i||G.vetos.some(v=>v.i===i)?'on':''}" ${q.w<1||(G.vetos.length>=p.cards.length&&!G.vetos.some(v=>v.i===i))?'disabled':''}>${esc(q.n)}</button>`).join('')}</div>`:''}</div></div>${worm()}`;
