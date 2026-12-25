@@ -28,3 +28,12 @@ python3 -m http.server 8888 --bind 127.0.0.1
 ```
 
 Then open http://127.0.0.1:8888/
+
+## Test
+
+Plays full games in both sound modes in Chrome, with the music services stubbed. Add `--live` for one more game on the real preview service.
+
+```
+npm i -g playwright
+NODE_PATH=$(npm root -g) node test.js
+```
