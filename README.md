@@ -21,13 +21,30 @@ The game plays the original recording and leaves out remixes, live and new versi
 
 ## Run it locally
 
-It is one HTML file with no build step.
+There is no build step: open `index.html`, or run a local server, which the Spotify login needs.
 
 ```
 python3 -m http.server 8888 --bind 127.0.0.1
 ```
 
 Then open http://127.0.0.1:8888/
+
+## Where things are
+
+| File | What it does |
+| --- | --- |
+| `index.html`, `style.css` | Page skeleton and all styling |
+| `js/songs.js` | The songs and packs. Add songs here |
+| `js/state.js` | Shared helpers, saved data, player colors and faces |
+| `js/recordings.js` | Finds the original recording |
+| `js/spotify.js` | Spotify login and player |
+| `js/sound.js` | Music playback, sound effects, mute |
+| `js/game.js` | The rules: turns, vetoes, steals, winning |
+| `js/screens.js` | The HTML of every screen |
+| `js/animations.js` | Year spin, swallow, steal, drop, confetti |
+| `js/input.js` | Taps, typing, dragging, and starting the game |
+
+The scripts are plain files that share one scope, so their order in `index.html` matters.
 
 ## Test
 
