@@ -1,0 +1,30 @@
+# Yearworm
+
+A music timeline party game. Hear a song, place it in your worm by year, and be the first to grow a full worm.
+
+**Play: https://frederikbckl.github.io/yearworm/**
+
+## How it works
+
+- 2 to 10 players share one screen. Everyone starts with one song and 2 worms, the game's currency.
+- On your turn a mystery song plays. Put it where it belongs in your worm.
+- Right: the worm grows. Wrong: the song is gone.
+- Name title and artist to earn a worm. Pay 1 to skip a song, or 2 to see its decade.
+- Veto: before the reveal, others can pay 1 worm to pick another spot. If the active player is wrong and the veto is right, the song is stolen.
+
+## Sound
+
+- **30-second previews**: no login needed.
+- **Spotify, full songs**: needs Premium. Create an app at https://developer.spotify.com/dashboard, add the redirect URI shown in the setup, and paste its Client ID.
+
+The game plays the original recording and leaves out remixes, live and new versions.
+
+## Run it locally
+
+It is one HTML file with no build step.
+
+```
+python3 -m http.server 8888 --bind 127.0.0.1
+```
+
+Then open http://127.0.0.1:8888/
