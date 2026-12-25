@@ -47,6 +47,7 @@ label{display:block;font-weight:700;margin:14px 0 5px}
 .seg.good{box-shadow:0 0 0 7px var(--ok)}
 .head{width:calc(var(--s)*.78);height:calc(var(--s)*.78);margin-left:-8px;flex:none}.head svg{width:100%;height:100%;display:block}
 .gulp{opacity:0}.eat .gulp{opacity:1}.eat .mouth{opacity:0}
+.steps{margin:18px 0}.page{min-height:36vh;margin-bottom:22px}
 .packs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,11em),1fr));gap:10px}.packs button{border-radius:16px;text-align:left;padding:10px 16px}.packs small{display:block;font-weight:400;opacity:.85}
 .gap{width:calc(var(--s)*.27);height:calc(var(--s)*.4);min-height:46px;padding:0;margin:0 4px;font-size:1.4em;border-style:dashed;border-color:var(--dim);flex:none}
 .stage{display:flex;gap:28px;align-items:center}.stage>:last-child{flex:1;min-width:0}
@@ -1186,7 +1187,7 @@ const FACES=[['Happy',eye(30)+eye(51),line('M29 52q12 10 23 0')],
 const face=p=>`<svg viewBox="0 0 80 80" aria-hidden="true" fill="#12302f"><path d="M28 14Q24 2 14 4M50 14Q56 2 66 5" stroke="${COLORS[p.c][0]}" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="40" cy="43" r="33" fill="${COLORS[p.c][0]}"/>${FACES[p.f][1]}<g class="mouth">${FACES[p.f][2]}</g><ellipse class="gulp" cx="41" cy="56" rx="14" ry="15"/></svg>`;
 const tint=p=>`style="--p:${COLORS[p.c][0]}"`;
 cfg.players=dress(cfg.players||(cfg.names||[]).filter(n=>n.trim()).slice(0,10).map(n=>({n:n.trim()})));delete cfg.names;
-let draft='',edit=null,spin=false;
+let draft='',edit=null,spin=false,step=0;
 let G=store.get('game3'),err='',busy='',track=null,playing=false,job=0,ahead=null;
 if(G){G.players=dress(G.players);if(G.before)G.before=JSON.stringify(dress(JSON.parse(G.before)))}
 
@@ -1288,9 +1289,12 @@ function newTurn(){G.song=null;G.phase='listen';G.slot=null;G.vetos=[];G.vp=null
 const need=n=>n*(cfg.goal-1)+10;
 function addPlayer(){const n=draft.trim(),P=cfg.players;if(!n||P.length>9)return;const free=(l,k)=>l.findIndex((_,i)=>!P.some(p=>p[k]===i));
   P.push({n,c:free(COLORS,'c'),f:Math.max(0,free(FACES,'f'))});draft='';edit=P.length-1;err='';store.set('cfg',cfg)}
-function start(){addPlayer();const names=cfg.players,bad=t=>{err=t;render();return false};if(names.length<2)return bad('Add at least two players.');
-  if(pool().length<need(names.length))return bad(`${names.length} players need at least ${need(names.length)} songs, and you have ${pool().length}. Add a pack or lower the songs to win.`);
-  screen='game';ahead=null;G=null;const d=deck();G={mode:cfg.mode,goal:+cfg.goal,turn:0,players:names.map(p=>({...p,w:2,cards:[d.shift()]})),deck:d};newTurn()}
+// Says what is missing before setup step n can open, and shows the step that fixes it
+function ready(n){addPlayer();const k=cfg.players.length,bad=(s,t)=>{step=s;err=t;render();return false};err='';if(n>0&&k<2)return bad(0,'Add at least two players.');
+  if(n>1&&pool().length<need(k))return bad(1,`${k} players need at least ${need(k)} songs, and you have ${pool().length}. Add a pack or lower the songs to win.`);
+  return true}
+function start(){if(!ready(3))return;
+  screen='game';ahead=null;G=null;const d=deck();G={mode:cfg.mode,goal:+cfg.goal,turn:0,players:cfg.players.map(p=>({...p,w:2,cards:[d.shift()]})),deck:d};newTurn()}
 const cur=()=>G.players[G.turn];
 const fits=(slot,y)=>{const c=cur().cards,L=c[slot-1],R=c[slot];return(L===undefined||SONGS[L].y<=y)&&(R===undefined||SONGS[R].y>=y)};
 function reveal(){G.before=JSON.stringify(G.players);const p=cur(),y=SONGS[G.song].y;G.ok=fits(G.slot,y);G.vp=null;
@@ -1342,17 +1346,17 @@ const msg=()=>err?`<div class="msg" role="alert">${esc(err)}</div>`:'';
 function picker(){const p=cfg.players[edit];if(!p)return cfg.players.length?'<p class="dim">Tap a player to change color and face.</p>':'';
   return`<div class="pick"><b>${esc(p.n)}: color and face</b><div class="row" style="margin:8px 0">${COLORS.map(([c,n],i)=>`<button data-color="${i}" style="--p:${c}" aria-label="${n}" aria-pressed="${p.c===i}"></button>`).join('')}</div><div class="row">${FACES.map(([n],i)=>`<button data-face="${i}" aria-label="${n}" aria-pressed="${p.f===i}">${face({c:p.c,f:i})}</button>`).join('')}</div></div>`}
 function setup(){const o=(k,l)=>l.map(([v,t])=>`<option value="${v}" ${String(cfg[k])===String(v)?'selected':''}>${t}</option>`).join(''),tok=store.get('tok'),inn=tok&&tok.cid===cfg.cid;
-  return`<h1>Yearworm</h1><p>Hear a song, then place it in your timeline. The first player to grow a worm of ${cfg.goal} songs wins.</p>${msg()}
-  <div class="cols"><div><form id="add"><label for="name">Players</label>${cfg.players.length<10?`<div class="add"><input id="name" value="${esc(draft)}" placeholder="Type a name, press Enter" maxlength="16" autocomplete="off" enterkeyhint="done"><button>Add</button></div>`:'<p class="dim">All 10 places are taken.</p>'}</form>
-  <div class="chips">${cfg.players.map((p,i)=>`<div class="chip" ${tint(p)}><button data-edit="${i}" aria-expanded="${edit===i}" aria-label="${esc(p.n)}, change color and face">${face(p)}${esc(p.n)}</button><button data-del="${i}" aria-label="Remove ${esc(p.n)}">×</button></div>`).join('')}</div>${picker()}
-  <label for="from">Oldest year</label><select id="from" data-cfg="from">${o('from',[[1955,'1955'],[1970,'1970'],[1980,'1980'],[1990,'1990'],[2000,'2000']])}</select>
-  <label for="goal">Songs to win</label><select id="goal" data-cfg="goal">${o('goal',[[5,'5 (quick)'],[7,'7'],[10,'10 (long)']])}</select></div>
-  <div><label style="margin-top:14px">Sound</label><div class="row"><button data-mode="preview" class="${cfg.mode==='preview'?'on':''}">30-second previews</button><button data-mode="spotify" class="${cfg.mode==='spotify'?'on':''}">Spotify, full songs</button></div>
-  ${cfg.mode==='preview'?'<p class="dim">No login needed.</p>':hosted()?`<p class="dim">Needs Premium. Redirect URI for your Spotify app:<br><code>${esc(redirect())}</code></p><label for="cid">Client ID</label><input id="cid" data-cfg="cid" value="${esc(cfg.cid)}" autocomplete="off"><p></p><button data-act="login">${inn?'Log in again':'Log in to Spotify'}</button> ${inn?'<b style="color:var(--ok)">Logged in</b>':''}`:`<p>Spotify login only works when this page runs on a local address. In Terminal, in the folder with this file, run:</p><p><code>python3 -m http.server 8888 --bind 127.0.0.1</code></p><p>Then open <code>http://127.0.0.1:8888/</code></p>`}
-  <label>Worms</label><p class="dim">Everyone starts with 2. Name title and artist to earn one. Pay 1 to skip a song, or 2 to see its decade. Or pay 1 to veto: pick another spot in the active player's worm. If they are wrong and you are right, you steal the song. One veto per spot.</p></div></div>
-  <label>Song packs: <span id="count"></span></label><div class="packs">${PACKS.map(([k,n,d])=>`<button data-pack="${k}" aria-pressed="${cfg.packs.includes(k)}" class="${cfg.packs.includes(k)?'on':''}">${esc(n)}<small>${SONGS.filter(s=>s.p===k).length} songs, ${d}</small></button>`).join('')}</div>
+  const pages=[()=>`<form id="add"><label for="name">Players</label>${cfg.players.length<10?`<div class="add"><input id="name" value="${esc(draft)}" placeholder="Type a name, press Enter" maxlength="16" autocomplete="off" enterkeyhint="done"><button>Add</button></div>`:'<p class="dim">All 10 places are taken.</p>'}</form>
+  <div class="chips">${cfg.players.map((p,i)=>`<div class="chip" ${tint(p)}><button data-edit="${i}" aria-expanded="${edit===i}" aria-label="${esc(p.n)}, change color and face">${face(p)}${esc(p.n)}</button><button data-del="${i}" aria-label="Remove ${esc(p.n)}">×</button></div>`).join('')}</div>${picker()}`,
+  ()=>`<label>Song packs: <span id="count"></span></label><div class="packs">${PACKS.map(([k,n,d])=>`<button data-pack="${k}" aria-pressed="${cfg.packs.includes(k)}" class="${cfg.packs.includes(k)?'on':''}">${esc(n)}<small>${SONGS.filter(s=>s.p===k).length} songs, ${d}</small></button>`).join('')}</div>
   <p class="dim" style="margin-top:14px">The year is always when this artist first released the song. The game plays that original recording and leaves out remixes, live and new versions.</p>
-  <div class="row"><button class="main play" data-act="start">Start game</button>${G&&G.phase!=='win'?'<button data-act="resume">Resume last game</button>':''}</div>`}
+  <div class="cols"><div><label for="from">Oldest year</label><select id="from" data-cfg="from">${o('from',[[1955,'1955'],[1970,'1970'],[1980,'1980'],[1990,'1990'],[2000,'2000']])}</select></div><div><label for="goal">Songs to win</label><select id="goal" data-cfg="goal">${o('goal',[[5,'5 (quick)'],[7,'7'],[10,'10 (long)']])}</select></div></div>`,
+  ()=>`<div class="cols"><div><label style="margin-top:14px">Sound</label><div class="row"><button data-mode="preview" class="${cfg.mode==='preview'?'on':''}">30-second previews</button><button data-mode="spotify" class="${cfg.mode==='spotify'?'on':''}">Spotify, full songs</button></div>
+  ${cfg.mode==='preview'?'<p class="dim">No login needed.</p>':hosted()?`<p class="dim">Needs Premium. Redirect URI for your Spotify app:<br><code>${esc(redirect())}</code></p><label for="cid">Client ID</label><input id="cid" data-cfg="cid" value="${esc(cfg.cid)}" autocomplete="off"><p></p><button data-act="login">${inn?'Log in again':'Log in to Spotify'}</button> ${inn?'<b style="color:var(--ok)">Logged in</b>':''}`:`<p>Spotify login only works when this page runs on a local address. In Terminal, in the folder with this file, run:</p><p><code>python3 -m http.server 8888 --bind 127.0.0.1</code></p><p>Then open <code>http://127.0.0.1:8888/</code></p>`}</div><div><label>Worms</label><p class="dim">Everyone starts with 2. Name title and artist to earn one. Pay 1 to skip a song, or 2 to see its decade. Or pay 1 to veto: pick another spot in the active player's worm. If they are wrong and you are right, you steal the song. One veto per spot.</p></div></div>`];
+  return`<h1>Yearworm</h1><p>Hear a song, then place it in your timeline. The first player to grow a worm of ${cfg.goal} songs wins.</p>
+  <div class="row steps">${['Players','Songs','Sound'].map((n,i)=>`<button data-step="${i}" class="${i===step?'on':''}" ${i===step?'aria-current="step"':''}>${i+1}. ${n}</button>`).join('')}</div>${msg()}
+  <div class="page">${pages[step]()}</div>
+  <div class="row">${step?`<button data-step="${step-1}">Back</button>`:''}${step<2?`<button class="main play" data-step="${step+1}">Next</button>`:'<button class="main play" data-act="start">Start game</button>'}${G&&G.phase!=='win'?'<button data-act="resume">Resume last game</button>':''}</div>`}
 const count=()=>{const e=$('#count');if(e)e.textContent=pool().length+' selected'};
 let screen='setup';
 const calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -1389,6 +1393,7 @@ app.addEventListener('pointerdown',e=>{const t=e.target.closest('.grab');if(!t||
   t.onpointerup=()=>{if(open)place(+open.dataset.slot);else if(gaps)render()};t.onpointercancel=()=>{if(gaps)render()}});
 app.addEventListener('submit',e=>{e.preventDefault();addPlayer();render();$('#name')?.focus()});
 app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.step){if(ready(+d.step)){step=+d.step;render();scrollTo(0,0)}return}
   if(d.mode){cfg.mode=d.mode;err='';store.set('cfg',cfg);return render()}
   if(d.edit){edit=edit===+d.edit?null:+d.edit;return render()}
   if(d.del){cfg.players.splice(d.del,1);edit=null;store.set('cfg',cfg);render();return $('#name').focus()}
@@ -1404,7 +1409,7 @@ app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
     login(){if(!cfg.cid){err='Paste the Client ID first.';return render()}login()},play(){toggle()},restart(){toggle(true)},retry(){loadSong()},
     skip(){cur().w--;newTurn()},hint(){cur().w-=2;G.hint=true;save();render()},reveal,next,
     named(){G.named=!G.named;cur().w=Math.max(0,Math.min(5,cur().w+(G.named?1:-1)));save();render()}})[d.act]?.()});
-(async()=>{const q=new URLSearchParams(location.search);if(q.get('code')||q.get('error')){const k=store.get('pkce');history.replaceState(null,'',location.pathname);
+(async()=>{const q=new URLSearchParams(location.search);if(q.get('code')||q.get('error')){const k=store.get('pkce');step=2;history.replaceState(null,'',location.pathname);
   try{if(q.get('error'))throw Error('Spotify login was cancelled.');if(!k||k.st!==q.get('state'))throw Error('Login did not match. Please try again.');
     await tokenReq({grant_type:'authorization_code',code:q.get('code'),redirect_uri:redirect(),code_verifier:k.v})}catch(e){err=e.message}}render()})();
 </script></body></html>
